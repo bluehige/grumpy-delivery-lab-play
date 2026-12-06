@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#241e1a">
+  <link rel="icon" href="assets/parts/capsule.png">
+  <title>투덜박사의 엉터리 배달 연구소</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="src/coop.css">
+</head>
+<body>
+<main id="frame" aria-label="투덜박사의 엉터리 배달 연구소">
+  <section id="solo" aria-label="개인 작업대">
+    <canvas id="bench" width="1280" height="720" aria-label="출발 슈트, 경사판, 받침과 배달 장치가 있는 작업대"></canvas>
+    <button class="grip" id="ramp" aria-label="경사판 레버" title="경사판 레버"></button>
+    <button class="grip" id="slider" aria-label="받침 노브" title="받침 노브"></button>
+    <button class="grip" id="pipe" aria-label="짝 연결 파이프" hidden></button>
+    <button class="corner" id="door" aria-label="그만하기" title="그만하기"><img src="assets/ui/icon_exit_door.png" alt=""></button>
+    <button class="corner" id="gear" aria-label="선생님 도구" aria-keyshortcuts="Control+Shift+M" aria-controls="fac" aria-expanded="false"><img src="assets/ui/icon_gear.png" alt="" draggable="false"></button>
+    <nav class="controls" aria-label="개인 실험">
+      <button id="run"><img src="assets/ui/icon_play.png" alt=""><span>굴리기</span></button>
+      <button id="undo"><img src="assets/ui/icon_undo.png" alt="">직전으로</button>
+      <button id="trail" aria-pressed="true"><img src="assets/ui/icon_trail.png" alt="">궤적<i class="switch" aria-hidden="true"></i></button>
+    </nav>
+    <div id="line" hidden></div>
+  </section>
+  <aside id="fac" aria-labelledby="fac-heading" hidden>
+    <header><img src="assets/ui/icon_gear.png" alt=""><h1 id="fac-heading">선생님 도구</h1><button id="fac-close" aria-label="닫기">닫기</button></header>
+    <section class="settings">
+      <button id="pair-toggle" aria-pressed="false"><span>짝 연결 파이프</span><b>닫힘</b><i class="switch"></i></button>
+      <button id="speech" aria-pressed="false"><span>박사 대사</span><b>꺼짐</b><i class="switch"></i></button>
+      <button id="mute" aria-pressed="true"><span>소리 · <b>켜짐</b></span><i class="switch" style="margin-left:auto"></i></button>
+    </section>
+    <section class="observe"><h2>메모 코드</h2>
+      <div class="tags"><button title="도움 줌">H</button><button title="제안 후 수행">P</button><button title="구경→참여">W</button></div>
+      <div class="logline"><span id="idle-status">대기(30s): 0</span><span id="tag-status" role="status"></span></div>
+      <button id="export-log">기록 저장 <small>JSON ↓</small></button>
+    </section>
+  </aside>
+  <section id="coop" hidden></section>
+  <section id="exited" hidden aria-label="연구소 문">
+    <img src="assets/ui/icon_exit_door_2x.png" alt=""><h1>투덜박사의 엉터리 배달 연구소</h1>
+    <button id="resume">작업대 이어하기</button>
+  </section>
+  <img class="paper" src="assets/paper_overlay.png" alt="">
+</main>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>

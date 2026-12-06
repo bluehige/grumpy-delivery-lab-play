@@ -1,0 +1,46 @@
+* {box-sizing:border-box}
+:root {--ink:#241e1a; --cream:#f7f2e7; --wood:#b7a68e; --soft:#5c4d42; color:var(--ink); font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+html,body {margin:0;width:100%;height:100%;overflow:hidden;background:#302b26}
+body {display:grid;place-items:center}
+#frame {position:absolute;left:50%;top:50%;width:1280px;height:720px;overflow:hidden;isolation:isolate;transform:translate(-50%,-50%) scale(var(--scale,1));background:#ede6d6}
+[hidden] {display:none!important}
+#solo,#bench,#exited,.paper {position:absolute;inset:0;width:100%;height:100%}
+.paper {mix-blend-mode:multiply;opacity:.08;pointer-events:none;z-index:20}
+button {font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible {outline:3px dashed var(--ink);outline-offset:4px}
+button:disabled {cursor:default}
+.controls {position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:26px}
+.controls button,#resume {height:54px;min-width:150px;display:flex;gap:8px;align-items:center;justify-content:center;padding:0 16px;background:var(--cream);border:2px solid var(--soft);border-radius:8px 7px 9px 6px;box-shadow:0 4px var(--soft);font-size:21px;font-weight:700;letter-spacing:-1px}
+.controls img,.corner img {width:40px;height:40px;object-fit:contain}
+.controls button:active,#resume:active {translate:0 3px;box-shadow:0 1px var(--soft)}
+.controls #run {width:187px;height:65px;border:4px solid var(--ink);box-shadow:0 4px var(--ink);font-size:25px}
+.controls #trail[aria-pressed=true] {border:3px solid var(--ink);box-shadow:0 4px var(--ink);background:var(--cream)}
+.switch {display:inline-flex;align-items:center;flex-shrink:0;width:27px;height:16px;border-radius:20px;border:2px solid var(--soft);padding:1px;background:#d8cebc}
+.switch::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--soft)}
+[aria-pressed=true]>.switch {border-color:var(--ink);background:var(--ink)}
+[aria-pressed=true]>.switch::before {background:var(--cream);transform:translateX(11px)}
+.corner {position:absolute;top:19px;width:54px;height:54px;display:grid;place-items:center;background:var(--cream);border:2px solid #8c8275;border-radius:8px 6px 8px 6px}
+#door {left:20px}
+#gear {right:20px;background:#ede6d6;border-color:#b7a68e}
+#gear img {opacity:.68}
+.grip {position:absolute;background:transparent;border:0;border-radius:14px;touch-action:none;padding:0}
+#pipe {left:1173px;top:452px;width:103px;height:122px}
+#fac {position:absolute;z-index:5;top:25px;right:88px;width:362px;padding:21px 23px;background:var(--cream);border:3px solid var(--ink);border-radius:5px 9px 5px 7px;box-shadow:5px 6px 0 #5c4d4266}
+#fac header {display:flex;align-items:center;gap:10px;padding-bottom:16px;border-bottom:2px solid var(--ink)}
+#fac header img {width:34px;height:34px}
+#fac h1,#exited h1 {font-size:25px;letter-spacing:-1.6px;margin:0}
+#fac-close {margin-left:auto;border:0;background:none;color:var(--soft);font-weight:bold;font-size:15px;min-height:36px}
+.settings {display:grid;margin:6px 0 19px}
+.settings button {display:flex;align-items:center;gap:9px;height:50px;border:0;border-bottom:1px solid #b7a68e;background:transparent;font-weight:bold;text-align:left}
+.settings b {margin-left:auto;font-size:13px;font-weight:500;color:var(--soft)}
+.observe h2 {font-size:17px;margin:0 0 11px}
+.tags {display:flex;gap:6px}
+.tags button,#export-log {background:var(--cream);border:1.5px solid var(--soft);border-radius:4px;padding:8px 9px;font-size:14px;font-weight:bold}
+.tags button:active {background:#d8cebc}
+.logline {display:flex;justify-content:space-between;min-height:43px;align-items:center;font-size:12px;color:var(--soft)}
+#export-log {display:flex;width:100%;justify-content:space-between;align-items:center;background:var(--ink);border-color:var(--ink);color:var(--cream);padding:10px 13px}
+#export-log small {font:12px monospace}
+#exited {display:grid;align-content:center;justify-items:center;gap:22px;background:#ede6d6}
+#exited img {width:80px}
+#resume {margin-top:5px;font-size:18px;min-width:190px}
+#line {position:absolute;max-width:260px;color:var(--ink);background:var(--cream);padding:8px 13px;font-size:18px;border:2px solid var(--ink);border-radius:10px 9px 12px 3px;pointer-events:none}
