@@ -31,7 +31,7 @@
 #coop button:disabled { opacity: .52; cursor: default; }
 #coop .pair-head {
   display: flex; align-items: center; justify-content: space-between;
-  height: 94px; margin: 0 40px; border-bottom: 2px solid var(--pair-rule);
+  height: 80px; margin: 0 40px; border-bottom: 2px solid var(--pair-rule);
   position: relative;
 }
 #coop .pair-head > div { display: flex; gap: 27px; align-items: center; }
@@ -41,6 +41,16 @@
   background:url("../assets/prof_idle.png") -27px -7px / 108px 108px no-repeat;
 }
 #coop .pair-head button { font-size: 18px; padding: 9px 18px; }
+#coop #coop-guide {
+  position: absolute; left: 40px; right: 40px; top: 84px; height: 40px;
+  display: flex; align-items: center; gap: 18px; padding: 0 12px;
+  background: #fff4cf; border-left: 4px solid #b88826;
+  font-size: 19px; font-weight: 750;
+}
+#coop #coop-to-ending {
+  min-height: 32px; padding: 4px 14px; background: #ffd166; border-color: #71521d;
+}
+#coop #coop-guide:not([hidden]) ~ .pair-mark { top: 129px; gap: 3px; }
 #coop .pair-mark { position: absolute; top: 124px; display: grid; justify-items: start; gap: 7px; }
 #coop .pair-mark small { font-size: 15px; letter-spacing: .06em; font-weight: 700; color: #655b50; }
 #coop .pair-mark strong { font-size: 26px; letter-spacing: -1px; }
@@ -74,6 +84,10 @@
 #coop .pair-art-control .pair-icon { position:absolute; }
 #coop #coop-angle-handle .pair-icon { left:22px; bottom:calc(100% + 8px); }
 #coop #coop-funnel-handle .pair-icon { left:calc(100% + 6px); top:3px; }
+#coop .pair-art-control .pair-icon, #coop .pair-level .pair-icon {
+  background-color: #ffd166; border: 2px solid #70521c;
+  box-shadow: 0 0 0 2px #fff4cf;
+}
 #coop .pair-level .pair-icon { margin-right:8px; }
 #coop .pair-controls {
   position: absolute; left: 40px; right: 40px; top: 522px;

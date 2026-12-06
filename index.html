@@ -13,21 +13,102 @@
 <main id="frame" aria-label="투덜박사의 엉터리 배달 연구소">
   <section id="solo" aria-label="개인 작업대">
     <canvas id="bench" width="1280" height="720" aria-label="출발 슈트, 경사판, 받침과 배달 장치가 있는 작업대"></canvas>
-    <button class="grip" id="ramp" aria-label="경사판 레버" title="경사판 레버"></button>
-    <button class="grip" id="slider" aria-label="받침 노브" title="받침 노브"></button>
+    <button class="grip" id="ramp" aria-label="노란 레버" title="노란 레버"></button>
+    <button class="grip" id="slider" aria-label="노란 받침" title="노란 받침"></button>
     <button class="grip" id="pipe" aria-label="짝 연결 파이프" hidden></button>
     <button class="corner" id="door" aria-label="그만하기" title="그만하기"><img src="assets/ui/icon_exit_door.png" alt=""></button>
     <button class="corner" id="gear" aria-label="선생님 도구" aria-keyshortcuts="Control+Shift+M" aria-controls="fac" aria-expanded="false"><img src="assets/ui/icon_gear.png" alt="" draggable="false"></button>
+    <div id="goal-bar" hidden>
+      <strong id="act-badge" class="act-chip"></strong>
+      <span id="goal-text"></span>
+      <div id="goal-discoveries" aria-label="찾은 배달 장소"></div>
+      <button id="help-toggle" aria-expanded="false" aria-controls="help-card">[? 도움말]</button>
+      <button id="map-toggle" aria-expanded="false" aria-controls="mini-map" hidden>배달 지도</button>
+      <button id="view-ending" hidden>엔딩 보기</button>
+    </div>
+    <aside id="help-card" aria-label="작업대 도움말" hidden>
+      <strong>작업대 쓰는 법</strong>
+      <p>노란 레버 눌러 각도 바꾸기<br>노란 받침 눌러 자리 옮기기</p>
+      <p>▶ 굴리기로 간식 보내기<br>‘직전으로’로 이전 자리 되돌리기</p>
+    </aside>
+    <aside class="map-paper" aria-label="배달 지도">
+      <div class="map-axes">
+        <span class="map-axis-name">노란 레버 ↓</span>
+        <span class="map-axis-col">노란 받침 →</span>
+        <div class="map-x-labels"><span>왼쪽</span><span>가운데</span><span>오른쪽</span></div>
+        <div class="map-y-labels"><span>왼쪽</span><span>가운데</span><span>오른쪽</span></div>
+        <div id="mini-map" aria-label="노란 레버와 노란 받침 위치별 배달 지도" hidden></div>
+      </div>
+    </aside>
+    <div id="callouts" hidden></div>
+    <div id="feedback-strip" role="status" hidden>
+      <strong id="feedback-line"></strong>
+      <span id="feedback-tip"></span>
+      <span id="feedback-trail"></span>
+    </div>
     <nav class="controls" aria-label="개인 실험">
       <button id="run"><img src="assets/ui/icon_play.png" alt=""><span>굴리기</span></button>
       <button id="undo"><img src="assets/ui/icon_undo.png" alt="">직전으로</button>
       <button id="trail" aria-pressed="true"><img src="assets/ui/icon_trail.png" alt="">궤적<i class="switch" aria-hidden="true"></i></button>
     </nav>
     <div id="line" hidden></div>
+    <section id="intro-overlay" class="story-overlay" role="dialog" aria-labelledby="intro-title" hidden>
+      <div class="notebook intro-note">
+        <div class="intro-copy">
+          <h1 id="intro-title">투덜박사의<br>엉터리 배달 연구소</h1>
+          <p class="doctor-line">일어나기 귀찮아서 만든 간식 배달기… 또 막혔네. 벨이 '땡' 울려야 간식이 오는데.</p>
+        </div>
+        <img class="intro-prof" src="assets/prof_idle.png" alt="작업대의 투덜박사">
+        <ol class="intro-steps">
+          <li><img src="assets/parts/ramp_hinge_lever.png" alt="">① 노란 레버 눌러서 각도 바꾸기</li>
+          <li><img src="assets/parts/capsule.png" alt="">② ▶ 굴리기</li>
+          <li><img src="assets/parts/bell.png" alt="">③ 벨이 땡! = 간식 도착</li>
+        </ol>
+        <div class="story-actions"><button id="intro-start" class="note-primary">고쳐 보기</button><button id="intro-skip">바로 작업대로</button></div>
+      </div>
+    </section>
+    <section id="story-card" class="story-overlay" role="dialog" aria-label="투덜박사의 배달 노트" hidden>
+      <div id="bell-card" class="notebook milestone-note" hidden>
+        <img class="milestone-art" src="assets/parts/bell_2x.png" alt="">
+        <h2>땡! 첫 배달 성공</h2>
+        <p class="doctor-line">오, 진짜 울렸네? …뭐, 이 기계는 벨 말고 딴 데론 절대 안 가. 특히 저 위 선반은— 아, 아무것도 아냐.</p>
+        <div class="note-clue"><strong>박사가 숨기는 곳 2군데: [옆 수거함] · [높은 선반]</strong><p>이번엔 아래 노란 받침도 움직인다.</p></div>
+        <div class="story-actions"><button id="story-next" class="note-primary">딴 데로 보내 보기</button></div>
+      </div>
+      <div id="pipe-card" class="notebook milestone-note" hidden>
+        <img class="milestone-art" src="assets/parts/pair_pipe_cover_2x.png" alt="">
+        <h2>비밀… 다 들켰다</h2>
+        <p class="doctor-line">선반까지 찾았다고?! …좋아, 그럼 이건 못 하겠지. 옆방까지 간식 보내기. 걸어가긴 귀찮거든.</p>
+        <div class="note-clue"><strong>오른쪽 벽 파이프로 언제든 갈 수 있음</strong></div>
+        <div class="story-actions"><button id="story-goto-coop" class="note-primary">옆방으로 보내러 가기</button><button id="story-stay">여기서 더 놀기</button></div>
+      </div>
+    </section>
+    <section id="ending-overlay" class="story-overlay" role="dialog" aria-labelledby="ending-title" hidden>
+      <div class="notebook ending-note">
+        <div class="ending-art"><img src="assets/prof_snack.png" alt="간식을 든 박사"><img src="assets/prof_duck.png" alt="몸을 숙인 박사"></div>
+        <h2 id="ending-title">투덜박사 연구소<br>수석 연구원 <small>(억지로)</small> 인정</h2>
+        <p id="ending-line" class="doctor-line">인정… 한 발짝도 안 움직이고 벨, 수거함, 비밀 선반, 옆방까지. 오늘부터 네가 수석 연구원이다. (간식은 반띵.)</p>
+        <div class="ending-record">
+          <div id="ending-discoveries" aria-label="배달 장소"></div>
+          <div>
+            <div class="map-axes">
+              <span class="map-axis-name">노란 레버 ↓</span>
+              <span class="map-axis-col">노란 받침 →</span>
+              <div class="map-x-labels"><span>왼쪽</span><span>가운데</span><span>오른쪽</span></div>
+              <div class="map-y-labels"><span>왼쪽</span><span>가운데</span><span>오른쪽</span></div>
+              <div id="ending-map" aria-label="노란 레버와 노란 받침 위치별 배달 지도"></div>
+            </div>
+            <div class="map-legend"><span><img src="assets/ui/map_bounce.svg" alt="">빗나감</span><span><b>?</b>안 해봄</span></div>
+          </div>
+        </div>
+        <div class="story-actions"><button id="ending-freeplay" class="note-primary">계속 놀기</button><button id="ending-restart">처음부터 다시 하기</button></div>
+      </div>
+    </section>
   </section>
   <aside id="fac" aria-labelledby="fac-heading" hidden>
     <header><img src="assets/ui/icon_gear.png" alt=""><h1 id="fac-heading">선생님 도구</h1><button id="fac-close" aria-label="닫기">닫기</button></header>
     <section class="settings">
+      <button id="story-toggle" aria-pressed="true"><span>스토리 안내</span><b>켜짐</b><i class="switch"></i></button>
       <button id="pair-toggle" aria-pressed="false"><span>짝 연결 파이프</span><b>닫힘</b><i class="switch"></i></button>
       <button id="speech" aria-pressed="false"><span>박사 대사</span><b>꺼짐</b><i class="switch"></i></button>
       <button id="mute" aria-pressed="true"><span>소리 · <b>켜짐</b></span><i class="switch" style="margin-left:auto"></i></button>

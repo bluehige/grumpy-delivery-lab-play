@@ -197,11 +197,13 @@ export function drawScene(ctx, images, meta, view) {
   ctx.drawImage(images.bg_lab,0,0,...meta.canvas);
   platform(ctx,meta.supports.domino_stand,0);
   platform(ctx,meta.supports.slider_stand,ring(effects.kick,2.5,48,.3));
-  if (professor.stool) steps(ctx);
+  if (!view.hideProfessor && professor.stool) steps(ctx);
   trails(ctx,trail);
-  const pose=professor.pose.startsWith('prof_') ? professor.pose : 'prof_'+professor.pose;
-  ctx.drawImage(images[pose],professor.x,professor.y,meta.professor.width,meta.professor.height);
-  if (pose==='prof_duck') pauseDots(ctx,professor,effects.duck);
+  if (!view.hideProfessor) {
+    const pose=professor.pose.startsWith('prof_') ? professor.pose : 'prof_'+professor.pose;
+    ctx.drawImage(images[pose],professor.x,professor.y,meta.professor.width,meta.professor.height);
+    if (pose==='prof_duck') pauseDots(ctx,professor,effects.duck);
+  }
 
   draw('chute');
   draw('ramp_ratchet_plate');
@@ -235,5 +237,16 @@ export function drawScene(ctx, images, meta, view) {
   }
   draw('ramp_hinge_lever',parts.ramp_hinge_lever.angle+(view.hintAngle || 0),0,view.hover==='ramp' ? -2 : 0);
   draw('slider_knob',0,0,spring+(view.hover==='slider' ? -2 : 0));
+  if (view.storyTarget==='bell') {
+    const bell = parts.bell, x = bell.x+33, y = bell.y-34;
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(-.028);
+    paint(ctx,'M0 1L125 0l1 24-86 1-9 8 1-8-32 1Z','#fff2cb',PENCIL,1.8);
+    ctx.fillStyle = INK;
+    ctx.font = 'bold 16px "Malgun Gothic", sans-serif';
+    ctx.fillText('목표 · 배달 벨',12,18);
+    ctx.restore();
+  }
   ctx.restore();
 }

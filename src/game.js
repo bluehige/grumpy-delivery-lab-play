@@ -19,21 +19,38 @@ await Promise.all(Object.entries(assets).map(async ([key,path]) => {
 
 const benchKey = 'lab.bench.v1', prefsKey = 'lab.preferences.v1';
 const stored = readSaved(benchKey);
-const prefs = {muted:false, speech:false, pipe:false, ...readSaved(prefsKey)};
+const prefs = {muted:false, speech:false, pipe:false, storyMode:true, ...readSaved(prefsKey)};
 const logger = createLogger(), sound = createAudio(prefs.muted);
 const results = ['bell','high_shelf','side_bin','slider_rail'];
 const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
 const same = (a,b) => a && b && a.r === b.r && a.s === b.s;
 const home = meta.professor;
-const bench = {
-  r:1, s:0, broken:true, lastResult:null, lastTrial:null, priorTrial:null,
+const freshBench = () => ({
+  r:1, s:0, broken:true, lastResult:null, lastTrial:null, lastValidTrial:null, priorTrial:null,
   undo:null, edited:false, lastAxis:'none', scratches:{ramp:null,slider:null},
-  stats:Object.fromEntries(results.map(k=>[k,0])), combinations:{}, trail:true,
-  ...stored?.bench
+  stats:Object.fromEntries(results.map(k=>[k,0])), combinations:{}, trail:true
+});
+const bench = {...freshBench(), ...stored?.bench};
+const freshStory = () => ({
+  overlay:'intro', started:false, act:'act1',
+  discovered:{bell:false, side_bin:false, high_shelf:false, coop:false},
+  seenHints:{ramp:false, slider:false, run:false},
+  act2TriesWithoutNew:0, pipeUnlocked:false, pipeClosedByTeacher:false, endingSeen:false
+});
+const defaults = freshStory();
+const story = {...defaults, ...stored?.story,
+  discovered:{...defaults.discovered, ...stored?.story?.discovered},
+  seenHints:{...defaults.seenHints, ...stored?.story?.seenHints}
 };
+const destinations = {bell:'배달 벨', side_bin:'옆 수거함', high_shelf:'높은 선반', coop:'옆방 배달'};
+function validExit(ref) {return ref && ['bell','side_bin','high_shelf'].includes(ref.outcome);}
+if (!bench.lastValidTrial) bench.lastValidTrial = [bench.lastTrial,bench.priorTrial].find(validExit) || null;
+const pipeOpen = () => prefs.storyMode && story.pipeUnlocked ? !story.pipeClosedByTeacher : prefs.pipe;
+const storyBlocked = () => prefs.storyMode && Boolean(story.overlay);
+let revealAt = 0, feedbackUntil = 0, helpOpen = false, mapOpen = false;
 let mode = stored?.exited ? 'exited' : 'solo';
 let now = 0, accumulator = 0, manual = false;
-let autoAt = stored?.introduced ? Infinity : .4;
+let autoAt = prefs.storyMode || stored?.introduced ? Infinity : .4;
 let introduced = Boolean(stored?.introduced), hintAt = Infinity, hintDone = introduced;
 let running = false, active = null, elapsed = 0, eventIndex = 0, previous = null;
 let branch = null, branchAt = Infinity, reactAt = Infinity, reaction = null;
@@ -55,7 +72,7 @@ function atHome() {return {x:home.x,y:home.y,pose:'prof_idle',action:'idle',stoo
 function persist() {
   const display = active ? {r:active.ramp_index,s:active.slider_index,broken:demo,elapsed,running,
     prev:previous && {r:previous.ramp_index,s:previous.slider_index,broken:previous.outcome==='jam'}} : null;
-  save(benchKey, {version:1,bench,introduced,display,exited:mode==='exited'});
+  save(benchKey, {version:1,bench,story,introduced,display,exited:mode==='exited'});
 }
 function refreshParts() {
   parts = getParts(meta,bench.r,bench.s,{broken:bench.broken});
@@ -64,7 +81,7 @@ function refreshParts() {
     const width = Math.max(b.width,48.02/displayScale), height = Math.max(b.height,48.02/displayScale);
     Object.assign($(id).style,{left:(b.x+(b.width-width)/2)+'px',top:(b.y+(b.height-height)/2)+'px',
       width:width+'px',height:height+'px'});
-    $(id).setAttribute('aria-label',(id==='ramp'?'경사판 레버':'받침 노브') + ' ' + (bench[id==='ramp'?'r':'s']+1) + '번째 홈');
+    $(id).setAttribute('aria-label',(id==='ramp'?'노란 레버':'노란 받침') + ' ' + (bench[id==='ramp'?'r':'s']+1) + '번째 홈');
   }
 }
 function divergence(a,b) {
@@ -90,10 +107,17 @@ restoreDisplay(stored?.display);
 
 const coop = createCoop({root:$('coop'),images,meta,audio:name=>sound.play(name),
   log:(type,detail)=>logger.log(type,detail),onReturn:leaveCoop,
+  isStoryMode:() => prefs.storyMode && story.pipeUnlocked,
+  onConnected:() => {
+    if (prefs.storyMode && story.started) {story.discovered.coop = true; persist();}
+  },
+  onViewEnding:() => {leaveCoop(); openEnding();},
   getEligible:() => {
-    const ref = bench.lastTrial;
-    if (!ref || !same(ref,config()) || running || !['bell','side_bin','high_shelf'].includes(ref.outcome)) return null;
-    return {rampIdx:ref.r,sliderIdx:ref.s,outcome:ref.outcome};
+    if (running) return null;
+    let ref = bench.lastTrial;
+    if (!validExit(ref) && prefs.storyMode && story.act==='act3') ref = bench.lastValidTrial;
+    else if (!same(ref,config())) return null;
+    return validExit(ref) ? {rampIdx:ref.r,sliderIdx:ref.s,outcome:ref.outcome} : null;
   }
 });
 function panel(open) {
@@ -121,6 +145,9 @@ function resetActor() {
   professor = atHome(); hintAngle = 0; reaction = null; reactAt = Infinity;
 }
 function engage(event) {
+  if (feedbackUntil>0 && mode==='solo') {
+    feedbackUntil = 0; $('feedback-strip').hidden = true;
+  }
   if (event.type === 'pointerdown' && $('gear').contains(event.target)) return;
   logger.activity(); sound.unlock();
   if (mode==='solo') {
@@ -131,20 +158,159 @@ function engage(event) {
 document.addEventListener('pointerdown',engage,true);
 document.addEventListener('keydown',engage,true);
 document.addEventListener('input',()=>logger.activity(),true);
+
+// 레버의 양 끝 홈은 높이가 같다. 실제 홈의 x좌표 순서로 양쪽 손잡이를 설명한다.
+const directions = ['왼쪽','가운데','오른쪽'];
+function horizontalOrder(grooves) {
+  return grooves.map(([x],index)=>({x,index})).sort((a,b)=>a.x-b.x).map(p=>p.index);
+}
+const rampOrder = horizontalOrder(meta.snaps.ramp_grooves);
+const sliderOrder = horizontalOrder(meta.snaps.rail_grooves);
+const partNames = {...destinations, slider_rail:'빗나감'};
+const mapIcons = {coop:'parts/pair_funnel.png', slider_rail:'ui/map_bounce.svg', high_shelf:'ui/map_shelf.svg'};
+function partIcon(key) {
+  const img = document.createElement('img');
+  img.src = 'assets/'+(mapIcons[key] || 'parts/'+key+'.png'); img.alt = '';
+  return img;
+}
+function drawDiscoveries(id) {
+  const badges = Object.entries(destinations).map(([key,name])=>{
+    const badge = document.createElement('span'), label = document.createElement('span');
+    badge.className = 'discovery'; badge.dataset.found = story.discovered[key];
+    label.textContent = name;
+    badge.title = name+' · '+(story.discovered[key]?'발견':'아직 비밀');
+    badge.setAttribute('aria-label',badge.title);
+    badge.append(partIcon(key),label);
+    return badge;
+  });
+  $(id).replaceChildren(...badges);
+}
+function drawMap(id) {
+  const cells = [];
+  for (const [row,r] of rampOrder.entries()) {
+    for (const [col,s] of sliderOrder.entries()) {
+      const key = 'r'+r+'s'+s, cell = document.createElement('span');
+      const result = bench.combinations[key] && meta.trajectories[key].outcome;
+      cell.className = 'map-cell'; cell.dataset.combo = key;
+      cell.title = '레버 '+directions[row]+' · 받침 '+directions[col]+' · '+(partNames[result] || '안 해봄');
+      cell.setAttribute('aria-label',cell.title);
+      if (result) cell.append(partIcon(result)); else cell.textContent = '?';
+      cells.push(cell);
+    }
+  }
+  $(id).replaceChildren(...cells);
+}
+function visibleStoryOverlay() {
+  return prefs.storyMode && now>=revealAt && story.overlay;
+}
+function syncStory() {
+  const enabled = prefs.storyMode, overlay = visibleStoryOverlay();
+  const onBench = enabled && story.started && !overlay;
+  $('intro-overlay').hidden = overlay!=='intro';
+  $('story-card').hidden = !['act1_clear','act2_clear'].includes(overlay);
+  $('bell-card').hidden = overlay!=='act1_clear';
+  $('pipe-card').hidden = overlay!=='act2_clear';
+  $('ending-overlay').hidden = overlay!=='ending';
+  $('goal-bar').hidden = !onBench;
+  $('act-badge').textContent = {act1:'1 배달기 고치기',act2:'2 엉뚱 배달',act3:'3 옆방 배달',free:'자유 연구실'}[story.act];
+  const missing = ['side_bin','high_shelf'].filter(key=>!story.discovered[key]);
+  const goals = {act1:'목표: [배달 벨] 땡! · 노란 레버 → ▶',
+    act2:(missing.length===1?'남은 곳: ':'몰래 보낼 곳: ')+missing.map(k=>'['+destinations[k]+']').join(' · '),
+    act3:'준비되면 오른쪽 파이프 → 옆방 배달', free:'모든 부품 자유 실험 · 조합 지도 보기'};
+  $('goal-text').textContent = goals[story.act];
+  drawDiscoveries('goal-discoveries');
+  $('view-ending').hidden = !['act3','free'].includes(story.act);
+  $('map-toggle').hidden = story.act!=='free';
+  $('map-toggle').setAttribute('aria-expanded',String(mapOpen));
+  $('mini-map').hidden = !onBench || !(story.act==='free' && mapOpen || story.act==='act2' && story.act2TriesWithoutNew>=4);
+  if (!$('mini-map').hidden) drawMap('mini-map');
+  $('help-toggle').setAttribute('aria-expanded',String(helpOpen));
+  $('help-card').hidden = !onBench || !helpOpen;
+  if (overlay==='ending') {
+    drawDiscoveries('ending-discoveries'); drawMap('ending-map');
+    $('ending-line').textContent = story.discovered.coop
+      ? '인정… 한 발짝도 안 움직이고 벨, 수거함, 비밀 선반, 옆방까지. 오늘부터 네가 수석 연구원이다. (간식은 반띵.)'
+      : '인정… 한 발짝도 안 움직이고 벨, 수거함, 비밀 선반까지. 오늘부터 네가 수석 연구원이다. (옆방 몫은 남겨 둬.)';
+  }
+  const hints = story.seenHints;
+  let target = '';
+  if (onBench && !storyBlocked() && !helpOpen) {
+    if (story.act==='act1') target = !hints.ramp?'ramp':!hints.run?'run':'';
+    if (story.act==='act2' && !hints.slider) target = 'slider';
+  }
+  const callout = $('callouts');
+  callout.hidden = !target;
+  callout.dataset.target = target;
+  if (target) {
+    callout.textContent = {ramp:'① 눌러서 각도 바꾸기 (3칸)',run:'② 굴려 보기',slider:'이것도 움직임 · 좌우 3칸'}[target];
+    const box = target==='ramp'?parts.ramp_hinge_lever.input_rect:parts.slider_knob.input_rect;
+    let left = target==='run'?361:Math.max(12,box.x-callout.offsetWidth-10);
+    if (target==='slider') {
+      const rightOfKnob = box.x+box.width+10;
+      if (rightOfKnob+callout.offsetWidth < parts.high_shelf.x) left = rightOfKnob;
+    }
+    callout.style.left = left+'px';
+    callout.style.top = (target==='run'?585:box.y+7)+'px';
+  }
+  $('feedback-strip').hidden = !onBench || running || !active || now>=feedbackUntil;
+  for (const id of ['ramp','slider','pipe','run','undo','trail']) $(id).inert = storyBlocked();
+}
+function recordLanding(outcome) {
+  if (!prefs.storyMode || !story.started) return;
+  const first = outcome in story.discovered && !story.discovered[outcome];
+  if (first) story.discovered[outcome] = true;
+  const secret = outcome==='side_bin' || outcome==='high_shelf';
+  let line = '', tip = '';
+  if (outcome==='slider_rail') {
+    line = bench.stats.slider_rail%2 ? '툭. 받침이 공을 뱉었다.' : '아깝… 아니, 안 아까워. 내 간식이니까.';
+    tip = '레버나 받침 한 칸만 바꾸고 ▶';
+  }
+  if (story.act==='act1' && secret) line = '어? 거긴 벨이 아닌데… 대단한 녀석이군.';
+  if (story.act==='act2') {
+    story.act2TriesWithoutNew = secret && first ? 0 : story.act2TriesWithoutNew+1;
+    if (outcome==='bell') line = '또 벨이야? 벨은 이제 지겹다고~';
+    if (first && secret) line = outcome==='side_bin'
+      ? '야! 내 간식을 왜 수거함에 골인시켜?! …근데 각도는 좋았다.'
+      : '헉! 거기 내 비밀 간식 단지… 어떻게 알았어?!';
+    const tries = story.act2TriesWithoutNew;
+    if (tries>=2 && !story.seenHints.slider) tip = '아래 노란 받침은 아직 그대로네?';
+    else if (tries>=2 && !story.seenHints.ramp) tip = '위 노란 레버는 아직 그대로네?';
+    if (tries>=6) {
+      const target = story.discovered.side_bin?'high_shelf':'side_bin';
+      const path = Object.values(meta.trajectories).find(p=>p.outcome===target);
+      const r = directions[rampOrder.indexOf(path.ramp_index)], s = directions[sliderOrder.indexOf(path.slider_index)];
+      tip = '설마 노란 레버를 '+r+'에 두고 노란 받침을 '+s+'에 놓진 않겠지… 아, 못 들은 걸로 해.';
+    }
+  }
+  setFeedback(line,tip,outcome==='slider_rail' && bench.trail && previous?'점선 = 지난번, 빨간선 = 이번':'');
+  const allSolo = story.discovered.bell && story.discovered.side_bin && story.discovered.high_shelf;
+  if ((story.act==='act1' || story.act==='act2') && allSolo) {
+    story.overlay = 'act2_clear'; story.pipeUnlocked = true;
+  } else if (story.act==='act1' && outcome==='bell') story.overlay = 'act1_clear';
+  if (story.overlay) {revealAt = Math.max(now+1.4,feedbackUntil); helpOpen = false;}
+}
+function setFeedback(line,tip = '',trailLabel = '') {
+  $('feedback-line').textContent = line;
+  $('feedback-tip').textContent = tip;
+  $('feedback-trail').textContent = trailLabel;
+  feedbackUntil = line || tip ? now+4.5 : 0;
+}
 function sync() {
   const img = $('run').querySelector('img'), playLabel = running ? '멈춤' : '굴리기';
   $('run').querySelector('span').textContent = playLabel;
   const icon = 'assets/ui/icon_' + (running?'stop':'play') + '.png';
   if (img.getAttribute('src')!==icon) img.src=icon;
   $('trail').setAttribute('aria-pressed',String(bench.trail));
-  $('pipe').hidden = !prefs.pipe;
-  for (const [id,value] of [['pair-toggle',prefs.pipe],['mute',!prefs.muted],['speech',prefs.speech]]) {
+  $('pipe').hidden = !pipeOpen();
+  for (const [id,value] of [['pair-toggle',pipeOpen()],['mute',!prefs.muted],['speech',prefs.speech],['story-toggle',prefs.storyMode]]) {
     $(id).setAttribute('aria-pressed',String(value));
     $(id).querySelector('b').textContent = id==='pair-toggle' ? (value?'열림':'닫힘') : (value?'켜짐':'꺼짐');
   }
   $('idle-status').textContent = '대기(30s): ' + logger.count;
+  syncStory();
 }
 function start(isDemo = false) {
+  feedbackUntil = 0;
   if (!isDemo) {
     introduced = true; autoAt = Infinity;
     bench.broken = false; refreshParts();
@@ -166,7 +332,12 @@ function finish() {
   running = false;
   bench.lastResult = active.outcome;
   sound.play('roll_stop');
-  if (demo) introduced = true;
+  if (demo) {
+    introduced = true;
+    if (prefs.storyMode && story.started && story.act==='act1' && active?.outcome==='jam') {
+      setFeedback('어? 팔에 걸렸다! 노란 레버 각도를 바꿔 보자.');
+    }
+  }
   else {
     const {r,s} = config(), prior = bench.lastTrial;
     const axes = [];
@@ -179,7 +350,9 @@ function finish() {
     logger.log('attempt',{r,s,result:active.outcome,changedAxis:axis,changedAxes:axes,diverged:!!branch});
     bench.priorTrial = prior;
     bench.lastTrial = {r,s,outcome:active.outcome};
+    if (validExit(bench.lastTrial)) bench.lastValidTrial = bench.lastTrial;
     bench.edited = false;
+    recordLanding(active.outcome);
   }
   reactAt = now+.5;
   sync(); persist();
@@ -192,7 +365,7 @@ function dispatch(e) {
   sound.play(e.target==='slider_block' || e.target==='slider_rail' ? 'bounce' : e.target);
 }
 function edit(axis,value) {
-  if (mode!=='solo' || panelOpen) return;
+  if (mode!=='solo' || panelOpen || storyBlocked()) return;
   const key = axis==='ramp'?'r':'s';
   if (bench[key]===value) return;
   if (running) stop();
@@ -201,12 +374,15 @@ function edit(axis,value) {
   bench.edited = true;
   bench.scratches[axis] = value === bench.undo[key] ? null : bench.undo[key];
   bench[key] = value; bench.lastAxis = axis;
+  if (prefs.storyMode && story.started) story.seenHints[axis] = true;
+  feedbackUntil = 0;
   bench.broken = false; introduced = true; autoAt = Infinity;
   sound.play(axis==='ramp'?'lever':'knob');
-  refreshParts(); persist(); render();
+  refreshParts(); sync(); persist(); render();
 }
 function undo() {
   if (!bench.undo) return;
+  feedbackUntil = 0;
   if (running) stop();
   resetActor();
   const old = config(), restore = bench.undo;
@@ -252,11 +428,13 @@ for (const axis of ['ramp','slider']) {
 }
 $('run').onclick = () => {
   if (now-lastSwitch < .4-1e-8) return;
+  if (prefs.storyMode && story.started && !running) story.seenHints.run = true;
   if (running) stop(); else start();
   render();
 };
 $('undo').onclick = undo;
 $('trail').onclick = () => {
+  feedbackUntil = 0;
   bench.trail = !bench.trail; logger.log('trail_toggle',{enabled:bench.trail}); sync(); persist(); render();
 };
 const gear = $('gear');
@@ -299,17 +477,68 @@ for (const button of document.querySelectorAll('.tags button')) {
     $('tag-status').textContent = '메모: ' + code + ' 저장';
   };
 }
-for (const [id,pref] of [['pair-toggle','pipe'],['mute','muted'],['speech','speech']]) {
+for (const [id,pref] of [['pair-toggle','pipe'],['mute','muted'],['speech','speech'],['story-toggle','storyMode']]) {
   $(id).onclick = () => {
-    prefs[pref] = !prefs[pref];
+    if (pref==='pipe' && prefs.storyMode && story.pipeUnlocked) {
+      story.pipeClosedByTeacher = pipeOpen(); persist();
+    } else prefs[pref] = !prefs[pref];
     if (pref==='muted') sound.setMuted(prefs.muted);
+    if (pref==='storyMode') {
+      feedbackUntil = 0; helpOpen = false;
+      autoAt = !prefs.storyMode && !introduced && !active ? now+.4 : Infinity;
+      if (!prefs.storyMode && !introduced) hintDone = false;
+    }
     save(prefsKey,prefs); sync(); render();
-    if (pref==='pipe' && prefs.pipe) {panel(false);$('pipe').focus();}
+    if (pref==='pipe' && pipeOpen()) {panel(false);$('pipe').focus();}
   };
 }
-$('pipe').onclick = () => {
-  if (!prefs.pipe) return;
+function enterCoop() {
+  if (!pipeOpen()) return;
   sound.play('roll_stop'); mode = 'coop'; showMode(); coop.enter(); render();
+}
+$('pipe').onclick = enterCoop;
+
+function beginStory(withDemo) {
+  story.started = true; story.overlay = null; autoAt = Infinity;
+  introduced = true; hintDone = true;
+  bench.broken = withDemo; refreshParts();
+  if (withDemo) start(true);
+  else {
+    running = false; resetActor(); sound.play('roll_stop');
+    sync(); persist();
+  }
+  render(); $('ramp').focus({preventScroll:true});
+}
+$('intro-start').onclick = () => beginStory(true);
+$('intro-skip').onclick = () => beginStory(false);
+function openAct(act) {
+  story.overlay = null; story.act = act; revealAt = feedbackUntil = 0;
+  helpOpen = false; mapOpen = false;
+  if (act==='act3' || act==='free') story.pipeClosedByTeacher = false;
+  sync(); persist(); render();
+}
+$('story-next').onclick = () => {openAct('act2'); $('slider').focus();};
+$('story-stay').onclick = () => {openAct('act3'); $('pipe').focus();};
+$('story-goto-coop').onclick = () => {openAct('act3'); enterCoop();};
+function openEnding() {
+  if (!prefs.storyMode || !story.pipeUnlocked) return;
+  if (running) stop();
+  story.overlay = 'ending'; story.endingSeen = true; revealAt = feedbackUntil = 0;
+  sync(); persist(); render(); $('ending-freeplay').focus();
+}
+$('view-ending').onclick = openEnding;
+$('ending-freeplay').onclick = () => {openAct('free'); $('map-toggle').focus();};
+$('help-toggle').onclick = () => {helpOpen = !helpOpen; feedbackUntil = 0; syncStory();};
+$('map-toggle').onclick = () => {mapOpen = !mapOpen; feedbackUntil = 0; syncStory();};
+$('ending-restart').onclick = () => {
+  Object.assign(bench,freshBench()); Object.assign(story,freshStory());
+  autoAt = hintAt = branchAt = Infinity;
+  active = previous = branch = drag = hover = null;
+  demo = running = introduced = hintDone = mapOpen = helpOpen = false;
+  elapsed = eventIndex = feedbackUntil = revealAt = 0;
+  lastSwitch = -Infinity; effects = {}; resetActor();
+  coop.reset(); sound.play('roll_stop');
+  refreshParts(); sync(); persist(); render(); $('intro-start').focus();
 };
 $('door').onclick = () => {
   mode = 'exited'; sound.play('roll_stop'); logger.log('exit_door',config());
@@ -379,6 +608,14 @@ function step() {
   if (mode==='coop') {coop.step(FIXED_DT);return;}
   if (panelOpen) return;
   now += FIXED_DT;
+  if (storyBlocked() && now>=revealAt) {
+    if (revealAt>0) {
+      revealAt = 0; syncStory();
+      $(story.overlay==='act1_clear'?'story-next':'story-goto-coop').focus();
+    }
+    return;
+  }
+  if (feedbackUntil>0 && now>=feedbackUntil) {feedbackUntil=0; syncStory();}
   if (now>=autoAt-1e-9) {autoAt=Infinity; start(true);}
   else if (running) {
     elapsed = Math.min(active.duration,elapsed+FIXED_DT);
@@ -409,17 +646,19 @@ function render() {
   for (const k of ['bell','high_shelf','side_bin','slider_block','kick']) ages[k] = now-(effects[k]??-Infinity);
   ages.duck = reaction?.type==='duck' ? now-reaction.start : Infinity;
   const binEntered = active?.events.some(e=>e.type==='entry' && e.target==='side_bin' && e.t<=elapsed);
-  drawScene(ctx,images,meta,{parts,ball,domino_a:ball.domino_a,domino_b:ball.domino_b,professor,
-    hintAngle,hover,pipeOpen:prefs.pipe,effects:ages,scratches:bench.scratches,binEntered,
+  const hideProfessor = Boolean(visibleStoryOverlay());
+  drawScene(ctx,images,meta,{parts,ball,domino_a:ball.domino_a,domino_b:ball.domino_b,professor,hideProfessor,
+    hintAngle,hover,pipeOpen:pipeOpen(),effects:ages,scratches:bench.scratches,binEntered,
+    storyTarget:prefs.storyMode && story.started && story.act==='act1' && !storyBlocked()?'bell':null,
     jammed:bench.broken && active?.outcome==='jam' && elapsed>=active.duration,
     trail:{enabled:bench.trail,previous:previous?.samples||[],current:trace(),divergence:visibleDivergence()}});
   const lines = {kick:'이 받침, 또 이러네.',snack:'벨 소리가 유난이군.',duck:'선반까지 갈 일인가.'};
-  const line = $('line'), words = prefs.speech && lines[professor.action];
+  const line = $('line'), words = !hideProfessor && prefs.speech && lines[professor.action];
   line.hidden = !words;
   if (words) {
     line.textContent = words; line.style.left = (professor.x+156)+'px';line.style.top = (professor.y+21)+'px';
   }
-  if (panelOpen) sync();
+  if (panelOpen) $('idle-status').textContent = '대기(30s): ' + logger.count;
 }
 window.render_game_to_text = () => JSON.stringify({
   mode,rampIdx:bench.r,sliderIdx:bench.s,ball:ballState(),lastResult:bench.lastResult,running,
@@ -427,7 +666,10 @@ window.render_game_to_text = () => JSON.stringify({
   elapsed,events:active?.events.slice(0,eventIndex)||[],freeze30s:logger.frozen,
   trail:{enabled:bench.trail,previous:previous?.samples.length||0,current:trace().length,
     divergence:visibleDivergence(),scratches:bench.scratches},coop:coop.snapshot(),
-  pipeOpen:prefs.pipe,muted:prefs.muted,speech:prefs.speech,
+  pipeOpen:pipeOpen(),muted:prefs.muted,speech:prefs.speech,storyMode:prefs.storyMode,
+  story:{act:story.act,overlay:now>=revealAt?story.overlay:null,started:story.started,
+    pipeUnlocked:story.pipeUnlocked,endingSeen:story.endingSeen,discovered:story.discovered,
+    combinationsCount:Object.keys(bench.combinations).length},
   coordinates:'1280×720 px, 좌상단 원점, 오른쪽 +x, 아래 +y'
 });
 function advance(ms) {

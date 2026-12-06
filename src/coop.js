@@ -3,7 +3,7 @@ import {drawBinFront} from "./scene.js";
 
 const SAMPLE_LOW = Object.freeze({rampIdx: 0, sliderIdx: 1, outcome: "side_bin"});
 const SAMPLE_HIGH = Object.freeze({rampIdx: 1, sliderIdx: 1, outcome: "high_shelf"});
-const EXIT_NAMES = {bell: "벨", side_bin: "옆 통", high_shelf: "높은 선반"};
+const EXIT_NAMES = {bell: "배달 벨", side_bin: "옆 수거함", high_shelf: "높은 선반"};
 const LEVELS = ["낮게", "가운데", "높게"];
 const ANGLES = [9, 24, 36];
 const INLETS = [376, 320, 278];
@@ -133,12 +133,14 @@ function levelButtons(kind, title) {
   ).join("")}</div></fieldset>`;
 }
 
-export function createCoop({root, images, audio, log, onReturn, getEligible, meta}) {
+export function createCoop({root, images, audio, log, onReturn, getEligible, meta,
+  isStoryMode = () => false, onConnected, onViewEnding}) {
   root.innerHTML = `
     <canvas class="pair-scene" width="1280" height="720" aria-label="왼쪽 출구에서 중앙 깔때기로 캡슐을 보내는 짝 작업대"></canvas>
     <header class="pair-head"><div><button id="coop-return" type="button">‹ &nbsp;개인 작업대</button><h2>짝 연결 작업대<span class="pair-prof" aria-hidden="true"></span></h2></div>
     <button id="coop-sources" type="button" aria-expanded="false">사본 보관함</button></header>
-    <div class="pair-mark pair-left"><small>왼쪽 작업대 · 잠금</small><strong id="coop-a-name">내 사본</strong><button type="button" id="coop-export">내 사본 내보내기</button></div>
+    <div id="coop-guide" hidden><strong class="act-chip">3 옆방 배달</strong><span id="coop-guide-text" role="status"></span><button type="button" id="coop-to-ending" hidden>엔딩 보기 →</button></div>
+    <div class="pair-mark pair-left"><small>왼쪽 작업대 · 잠금</small><strong id="coop-a-name">내 사본</strong><button type="button" id="coop-export">내 기계 보내기</button></div>
     <div class="pair-mark pair-center"><small>함께 조절</small><strong>중앙 이음새</strong></div>
     <div class="pair-mark pair-right"><small>오른쪽 작업대 · 잠금</small><strong id="coop-b-name">친구 사본</strong><span id="coop-b-desc"></span></div>
     <button class="pair-art-control" id="coop-angle-handle" type="button" data-grip="angle" aria-label="출구 손잡이. 누르거나 위아래로 끌어 조절">${partIcon("angle")}</button>
@@ -152,7 +154,7 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
       <header><h3 id="pair-drawer-title">사본 보관함</h3><button type="button" id="coop-close-sources">닫기</button></header>
       <fieldset><legend>친구 샘플 불러오기</legend><div><button type="button" id="coop-sample-low">낮은 출구</button><button type="button" id="coop-sample-high">높은 출구</button></div></fieldset>
       <fieldset><legend>이 기기의 B 슬롯</legend><div><button type="button" id="coop-save-b">내 사본을 B에 저장</button><button type="button" id="coop-load-b">저장한 B 불러오기</button></div></fieldset>
-      <label for="coop-json">사본 JSON</label><textarea id="coop-json" maxlength="2048" spellcheck="false" placeholder="다른 작업대에서 복사한 사본을 붙여 넣으세요."></textarea>
+      <label for="coop-json">사본 JSON</label><textarea id="coop-json" maxlength="2048" spellcheck="false" placeholder="다른 작업대에서 복사한 사본 붙여 넣기"></textarea>
       <div class="pair-json-buttons"><button type="button" id="coop-copy">내 사본 JSON 복사</button><button type="button" id="coop-import">붙여 넣은 사본을 B에 저장</button></div>
       <p id="coop-source-status" role="status"></p>
     </section></div>`;
@@ -185,11 +187,24 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
   }
   function announce(msg) { el("status").textContent = msg; }
   function refresh() {
+    const story = isStoryMode();
+    const ended = !running && path && time >= path.duration;
+    el("guide").hidden = !story;
+    el("to-ending").hidden = !(story && ended && path.connected);
+    if (story) {
+      let hint = a
+        ? "② 노란 [출구 각도] · [깔때기] 맞추고 ▶ 연결 굴리기"
+        : "① 왼쪽 [내 기계 보내기] 누르기 (오른쪽은 조수 로봇 기계)";
+      if (ended) hint = path.connected
+        ? "연결 성공! 간식이 옆방까지 갔다."
+        : "깔때기 옆으로 샜다. 출구 각도나 깔때기 한 칸만 바꾸고 ▶";
+      el("guide-text").textContent = hint;
+    }
     el("a-name").textContent = a ? "내 사본 · " + EXIT_NAMES[a.outcome] : "내 사본 자리";
-    el("b-name").textContent = bSource.startsWith("sample") ? "친구 샘플" : "친구 사본";
+    el("b-name").textContent = bSource === "sample-low" ? "조수 로봇 기계" : bSource === "sample-high" ? "친구 샘플" : "친구 사본";
     el("b-desc").textContent = bSource === "sample-low" ? "낮은 출구" : bSource === "sample-high" ? "높은 출구" : "B 슬롯 · " + EXIT_NAMES[b.outcome];
     el("export").disabled = running || !eligible();
-    el("export").textContent = a ? "내 사본 다시 내보내기" : "내 사본 내보내기";
+    el("export").textContent = a ? "내 기계 다시 보내기" : "내 기계 보내기";
     el("run").disabled = !a;
     el("run").querySelector("span").textContent = running ? "멈춤" : "연결 굴리기";
     el("run").querySelector("img").src = running ? "assets/ui/icon_stop.png" : "assets/ui/icon_play.png";
@@ -234,13 +249,13 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
     b = Object.freeze({...copy}); bSource = source;
     clearRuns(); closeDrawer();
     audio("knob"); log("coop_import", {source, outcome:b.outcome});
-    announce("오른쪽 사본을 연결했어요. " + EXIT_NAMES[b.outcome] + " 출구예요.");
+    announce("오른쪽 사본 연결 · " + EXIT_NAMES[b.outcome]);
     refresh(); render();
   }
   function run() {
     if (running) {
       running = false; path = split = null; audio("roll_stop");
-      log("coop_stop", {}); announce("멈췄어요. 이음새를 다시 조절할 수 있어요.");
+      log("coop_stop", {}); announce("멈춤 · 출구 각도나 깔때기 바꾸기");
     } else if (a) {
       path = buildRun(model(a),model(b),angleIdx,funnelIdx);
       split = last && path.points.find(({t,p}) => {
@@ -250,7 +265,7 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
       popAge = 0;
       time = 0; running = true; touched = false;
       log("coop_run", {angleIdx, funnelIdx, bSource}); audio("roll");
-      announce("캡슐이 출발했어요.");
+      announce("간식 출발!");
     }
     refresh(); render();
   }
@@ -275,6 +290,7 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
     }
     switch (id) {
       case "return": return onReturn();
+      case "to-ending": return onViewEnding?.();
       case "run": return run();
       case "trail":
         trails = !trails; refresh(); render(); return;
@@ -283,7 +299,7 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
         if (!copy) return;
         a = copy; clearRuns(); audio("knob");
         log("coop_export", {rampIdx: a.rampIdx, sliderIdx: a.sliderIdx, outcome: a.outcome});
-        announce("왼쪽 작업대에 내 사본을 올렸어요."); refresh(); render(); return;
+        announce("내 기계 도착 · 왼쪽 작업대"); refresh(); render(); return;
       }
       case "sources":
         readSlot(); refresh(); shade.hidden = false;
@@ -295,8 +311,8 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
       case "load-b": if (slotB) chooseB(slotB, "slot-b"); return;
       case "save-b": case "import": {
         const copy = id === "save-b" ? a : unpack(el("json").value.trim(), meta);
-        if (!copy) { el("source-status").textContent = "출구 도착 기록이 있는 사본 JSON을 넣어 주세요."; return; }
-        if (!storeSlot(copy)) { el("source-status").textContent = "이 브라우저에서 B 슬롯을 저장할 수 없어요."; return; }
+        if (!copy) { el("source-status").textContent = "출구 도착 기록이 있는 사본 JSON 넣기"; return; }
+        if (!storeSlot(copy)) { el("source-status").textContent = "B 슬롯 저장 실패 · 브라우저 저장 공간 확인"; return; }
         return chooseB(copy, "slot-b");
       }
       case "copy":
@@ -304,8 +320,8 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
         el("json").value = pack(a); el("json").focus(); el("json").select();
         try {
           await navigator.clipboard.writeText(el("json").value);
-          el("source-status").textContent = "내 사본 JSON을 복사했어요.";
-        } catch { el("source-status").textContent = "선택된 JSON을 복사해 주세요."; }
+          el("source-status").textContent = "내 사본 JSON 복사 완료";
+        } catch { el("source-status").textContent = "선택된 JSON 복사하기"; }
         return;
     }
   });
@@ -352,8 +368,9 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
       const end = path.points.at(-1).p.map(Math.round);
       log("coop_result", {angleIdx, funnelIdx, connected:path.connected, destination:path.destination, x:end[0], y:end[1]});
       if (path.connected) {
-        announce("깔때기를 통과해 " + EXIT_NAMES[path.destination] + "에 닿았어요.");
-      } else announce("깔때기를 비껴 바닥에 닿았어요.");
+        announce("깔때기 통과 → " + EXIT_NAMES[path.destination] + " 도착");
+        onConnected?.(path.destination);
+      } else announce("깔때기 옆 → 바닥 착지");
       refresh();
     }
   }
@@ -473,7 +490,7 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
   }
   function enter() {
     active = true; root.hidden = false; readSlot(); refresh();
-    announce(a ? "두 사본이 작업대에 있어요." : eligible() ? "내 사본을 내보내면 연결을 굴릴 수 있어요." : "개인 작업대에서 출구에 닿으면 내 사본을 내보낼 수 있어요.");
+    announce(a ? "양쪽 작업대 준비 완료" : eligible() ? "왼쪽 작업대에 내 기계 보내기" : "개인 작업대에서 출구에 간식 보내기");
     render(); el("return").focus();
   }
   function leave() {
@@ -481,5 +498,16 @@ export function createCoop({root, images, audio, log, onReturn, getEligible, met
     active = false; root.hidden = true; shade.hidden = true; grip = hoverPart = focusPart = null;
     el("sources").setAttribute("aria-expanded","false");
   }
-  return {enter, leave, step, render, snapshot};
+  function reset() {
+    if (running) audio("roll_stop");
+    clearRuns();
+    a = null; b = SAMPLE_LOW; bSource = "sample-low";
+    angleIdx = funnelIdx = 1; trails = true;
+    reactionAge = popAge = 0; touched = false;
+    grip = lastDragTarget = hoverPart = focusPart = null;
+    shade.hidden = true; el("sources").setAttribute("aria-expanded","false");
+    el("json").value = el("source-status").textContent = "";
+    announce(""); refresh(); render();
+  }
+  return {enter, leave, step, render, snapshot, reset, refresh};
 }
